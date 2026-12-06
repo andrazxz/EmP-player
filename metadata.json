@@ -1,0 +1,6 @@
+{
+  "name": "EMP",
+  "description": "Editor Musik Player — Pemutar musik Android dengan tampilan kalem, Equalizer 10-band DynamicsProcessing, 7-Stem Mixer dengan ekspor WAV, A-B Loop, Pitch & Tempo, Visualizer hemat baterai, dan Sleep Timer Smart Fade-Out.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
