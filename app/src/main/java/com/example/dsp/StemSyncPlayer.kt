@@ -268,12 +268,28 @@ class StemSyncPlayer(private val context: Context) {
                         }
                     }
 
-                    for (s in 0 until framesToRead * 2) {
-                        val limited = (softClipTanh(mixedFloat[s]) * 32767f)
-                            .toInt()
-                            .coerceIn(-32768, 32767)
-                        outBytes[s * 2] = (limited and 0xFF).toByte()
-                        outBytes[s * 2 + 1] = ((limited shr 8) and 0xFF).toByte()
+                    val dsp = AudioSessionHolder.getDspEngine(context)
+                    val vis = AudioSessionHolder.getVisualizerController(context)
+                    dsp.pcmEqualizerProcessor.configureSampleRate(sampleRateHz)
+                    val shouldTap = vis.shouldCapturePcmTap()
+                    val tapBuf = if (shouldTap) FloatArray(framesToRead) else null
+
+                    for (f in 0 until framesToRead) {
+                        val lRaw = mixedFloat[f * 2]
+                        val rRaw = mixedFloat[f * 2 + 1]
+                        val (lEq, rEq) = dsp.pcmEqualizerProcessor.processStereoSample(lRaw, rRaw)
+                        if (tapBuf != null) {
+                            tapBuf[f] = (lEq + rEq) * 0.5f
+                        }
+                        val sL = (lEq * 32767f).toInt().coerceIn(-32768, 32767)
+                        val sR = (rEq * 32767f).toInt().coerceIn(-32768, 32767)
+                        outBytes[f * 4] = (sL and 0xFF).toByte()
+                        outBytes[f * 4 + 1] = ((sL shr 8) and 0xFF).toByte()
+                        outBytes[f * 4 + 2] = (sR and 0xFF).toByte()
+                        outBytes[f * 4 + 3] = ((sR shr 8) and 0xFF).toByte()
+                    }
+                    if (tapBuf != null) {
+                        vis.submitPcmFrame(tapBuf)
                     }
 
                     val written = track.write(outBytes, 0, bytesToRead)

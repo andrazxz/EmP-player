@@ -8,7 +8,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -20,7 +23,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Equalizer
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
@@ -43,7 +45,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,18 +65,20 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import coil.compose.AsyncImage
+import com.example.model.AppThemePreset
 import com.example.ui.PlaybackViewModel
 import com.example.ui.components.SettingsDialog
 import com.example.ui.components.SleepTimerDialog
+import com.example.ui.components.ThemeDialog
 import com.example.ui.screens.EqualizerScreen
 import com.example.ui.screens.LibraryQueueScreen
 import com.example.ui.screens.PlayerScreen
 import com.example.ui.screens.StemMixerScreen
-import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.SonicRadarTheme
 import kotlinx.serialization.Serializable
+import java.io.File
 
 @Serializable
 object PlayerRoute
@@ -97,9 +104,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            SonicRadarTheme {
-                SonicRadarApp()
-            }
+            SonicRadarApp()
         }
     }
 }
@@ -137,7 +142,22 @@ fun SonicRadarApp(
     val hasRecordPermission by viewModel.hasRecordPermission.collectAsStateWithLifecycle()
 
     var showSleepTimerDialog by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
+
+    val wallpaperFile = remember(settings.customWallpaperPath) {
+        if (settings.customWallpaperPath.isNotBlank()) File(settings.customWallpaperPath) else null
+    }
+    val hasCustomWallpaper = wallpaperFile?.exists() == true
+    val isPhotoThemeActive = hasCustomWallpaper && settings.themePreset == AppThemePreset.CUSTOM_PHOTO
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.applyCustomPhotoTheme(uri)
+        }
+    }
 
     val requiredPermissions = remember {
         buildList {
@@ -229,209 +249,257 @@ fun SonicRadarApp(
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 600.dp
-
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = ObsidianBg,
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-            bottomBar = {
-                if (!useRail) {
-                    NavigationBar(
-                        containerColor = ObsidianSurface,
-                        windowInsets = WindowInsets.navigationBars
-                    ) {
-                        tabs.forEach { tab ->
-                            val selected = currentDestination?.hasRoute(tab.route::class) == true
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateToTab(tab.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = tab.label
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = tab.label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = ElectricCyan,
-                                    selectedTextColor = ElectricCyan,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                                ),
-                                modifier = Modifier.testTag(tab.testTag)
+    SonicRadarTheme(
+        themePreset = settings.themePreset,
+        photoPrimaryArgb = settings.photoPrimaryArgb,
+        photoSecondaryArgb = settings.photoSecondaryArgb,
+        photoSurfaceAlpha = settings.photoSurfaceAlpha,
+        hasWallpaper = isPhotoThemeActive
+    ) {
+        Box(modifier = Modifier.fillMaxSize().background(ObsidianBg)) {
+            if (isPhotoThemeActive && wallpaperFile != null) {
+                AsyncImage(
+                    model = wallpaperFile,
+                    contentDescription = "Foto Latar Tema EMP",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    ObsidianBg.copy(alpha = (settings.wallpaperScrimAlpha * 0.9f).coerceIn(0.30f, 0.85f)),
+                                    ObsidianBg.copy(alpha = settings.wallpaperScrimAlpha.coerceIn(0.40f, 0.90f))
+                                )
                             )
-                        }
-                    }
-                }
+                        )
+                )
             }
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                if (useRail) {
-                    NavigationRail(
-                        containerColor = ObsidianSurface,
-                        modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
-                    ) {
-                        tabs.forEach { tab ->
-                            val selected = currentDestination?.hasRoute(tab.route::class) == true
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { navigateToTab(tab.route) },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label, maxLines = 1) },
-                                colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = ElectricCyan,
-                                    selectedTextColor = ElectricCyan,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                                ),
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
+
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val useRail = maxWidth >= 600.dp
+
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = if (isPhotoThemeActive) Color.Transparent else MaterialTheme.colorScheme.background,
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                    bottomBar = {
+                        if (!useRail) {
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                windowInsets = WindowInsets.navigationBars
+                            ) {
+                                tabs.forEach { tab ->
+                                    val selected = currentDestination?.hasRoute(tab.route::class) == true
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { navigateToTab(tab.route) },
+                                        icon = {
+                                            Icon(
+                                                imageVector = tab.icon,
+                                                contentDescription = tab.label
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = tab.label,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                        ),
+                                        modifier = Modifier.testTag(tab.testTag)
+                                    )
+                                }
+                            }
                         }
                     }
-                }
+                ) { innerPadding ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                    ) {
+                        if (useRail) {
+                            NavigationRail(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                            ) {
+                                tabs.forEach { tab ->
+                                    val selected = currentDestination?.hasRoute(tab.route::class) == true
+                                    NavigationRailItem(
+                                        selected = selected,
+                                        onClick = { navigateToTab(tab.route) },
+                                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                        label = { Text(tab.label, maxLines = 1) },
+                                        colors = NavigationRailItemDefaults.colors(
+                                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                        ),
+                                        modifier = Modifier.testTag(tab.testTag)
+                                    )
+                                }
+                            }
+                        }
 
-                NavHost(
-                    navController = navController,
-                    startDestination = PlayerRoute,
-                    modifier = Modifier.weight(1f).fillMaxSize()
-                ) {
-                    composable<PlayerRoute> {
-                        PlayerScreen(
-                            currentTrack = currentTrack,
-                            artworkBitmap = artworkBitmap,
-                            isPlaying = isPlaying,
-                            positionMs = positionMs,
-                            durationMs = durationMs,
-                            isShuffleEnabled = isShuffleEnabled,
-                            repeatMode = repeatMode,
-                            practice = practice,
-                            sleepTimer = sleepTimer,
-                            visualizerFrame = visualizerFrame,
-                            isVisualizerEnabled = settings.visualizerEnabled,
-                            isDspAttached = isDspAttached,
-                            isLimiterEnabled = settings.limiterEnabled,
-                            isStemMixMode = isStemMixActive,
-                            hasAudioPermission = hasAudioPermission,
-                            hasRecordPermission = hasRecordPermission,
-                            onRequestPermissions = { permissionLauncher.launch(requiredPermissions) },
-                            onToggleVisualizer = viewModel::toggleVisualizer,
-                            onOpenSleepTimer = { showSleepTimerDialog = true },
-                            onOpenSettings = { showSettingsDialog = true },
-                            onTogglePlayPause = viewModel::togglePlayPause,
-                            onSkipNext = viewModel::skipNext,
-                            onSkipPrevious = viewModel::skipPrevious,
-                            onSeekTo = viewModel::seekTo,
-                            onToggleShuffle = viewModel::toggleShuffle,
-                            onCycleRepeat = viewModel::cycleRepeatMode,
-                            onSetPointA = viewModel::setLoopPointA,
-                            onSetPointB = viewModel::setLoopPointB,
-                            onToggleAbLoop = viewModel::toggleAbLoop,
-                            onClearAbLoop = viewModel::clearAbLoop,
-                            onTempoChange = viewModel::setTempo,
-                            onPitchChange = viewModel::setPitchSemitones,
-                            onResetTempoPitch = viewModel::resetTempoAndPitch
-                        )
-                    }
+                        NavHost(
+                            navController = navController,
+                            startDestination = PlayerRoute,
+                            modifier = Modifier.weight(1f).fillMaxSize()
+                        ) {
+                            composable<PlayerRoute> {
+                                PlayerScreen(
+                                    currentTrack = currentTrack,
+                                    artworkBitmap = artworkBitmap,
+                                    isPlaying = isPlaying,
+                                    positionMs = positionMs,
+                                    durationMs = durationMs,
+                                    isShuffleEnabled = isShuffleEnabled,
+                                    repeatMode = repeatMode,
+                                    practice = practice,
+                                    sleepTimer = sleepTimer,
+                                    visualizerFrame = visualizerFrame,
+                                    isVisualizerEnabled = settings.visualizerEnabled,
+                                    isDspAttached = isDspAttached,
+                                    isLimiterEnabled = settings.limiterEnabled,
+                                    isStemMixMode = isStemMixActive,
+                                    hasAudioPermission = hasAudioPermission,
+                                    hasRecordPermission = hasRecordPermission,
+                                    onRequestPermissions = { permissionLauncher.launch(requiredPermissions) },
+                                    onToggleVisualizer = viewModel::toggleVisualizer,
+                                    onOpenSleepTimer = { showSleepTimerDialog = true },
+                                    onOpenTheme = { showThemeDialog = true },
+                                    onOpenSettings = { showSettingsDialog = true },
+                                    onTogglePlayPause = viewModel::togglePlayPause,
+                                    onSkipNext = viewModel::skipNext,
+                                    onSkipPrevious = viewModel::skipPrevious,
+                                    onSeekTo = viewModel::seekTo,
+                                    onToggleShuffle = viewModel::toggleShuffle,
+                                    onCycleRepeat = viewModel::cycleRepeatMode,
+                                    onSetPointA = viewModel::setLoopPointA,
+                                    onSetPointB = viewModel::setLoopPointB,
+                                    onToggleAbLoop = viewModel::toggleAbLoop,
+                                    onClearAbLoop = viewModel::clearAbLoop,
+                                    onTempoChange = viewModel::setTempo,
+                                    onPitchChange = viewModel::setPitchSemitones,
+                                    onResetTempoPitch = viewModel::resetTempoAndPitch
+                                )
+                            }
 
-                    composable<LibraryQueueRoute> {
-                        LibraryQueueScreen(
-                            allTracks = allTracks,
-                            queue = queue,
-                            currentTrack = currentTrack,
-                            selectedCategory = selectedCategory,
-                            searchQuery = searchQuery,
-                            customPlaylists = settings.customPlaylists,
-                            isScanning = isScanning,
-                            hasAudioPermission = hasAudioPermission,
-                            onRequestPermissions = { permissionLauncher.launch(requiredPermissions) },
-                            onRescanLibrary = viewModel::scanLibrary,
-                            onSelectCategory = viewModel::setSelectedCategory,
-                            onSearchQueryChange = viewModel::setSearchQuery,
-                            onPlayTrack = { track, list ->
-                                viewModel.playTrackFromList(track, list)
-                            },
-                            onEnqueueTrack = viewModel::enqueueTrack,
-                            onPlayQueueIndex = viewModel::playFromQueueIndex,
-                            onMoveQueueItem = viewModel::moveQueueItem,
-                            onRemoveFromQueue = viewModel::removeFromQueue,
-                            onCreatePlaylist = viewModel::createPlaylist,
-                            onAddTrackToPlaylist = viewModel::addTrackToPlaylist,
-                            onRemoveTrackFromPlaylist = viewModel::removeTrackFromPlaylist,
-                            onDeletePlaylist = viewModel::deletePlaylist
-                        )
-                    }
+                            composable<LibraryQueueRoute> {
+                                LibraryQueueScreen(
+                                    allTracks = allTracks,
+                                    queue = queue,
+                                    currentTrack = currentTrack,
+                                    selectedCategory = selectedCategory,
+                                    searchQuery = searchQuery,
+                                    customPlaylists = settings.customPlaylists,
+                                    isScanning = isScanning,
+                                    hasAudioPermission = hasAudioPermission,
+                                    onRequestPermissions = { permissionLauncher.launch(requiredPermissions) },
+                                    onRescanLibrary = viewModel::scanLibrary,
+                                    onSelectCategory = viewModel::setSelectedCategory,
+                                    onSearchQueryChange = viewModel::setSearchQuery,
+                                    onPlayTrack = { track, list ->
+                                        viewModel.playTrackFromList(track, list)
+                                    },
+                                    onEnqueueTrack = viewModel::enqueueTrack,
+                                    onPlayQueueIndex = viewModel::playFromQueueIndex,
+                                    onMoveQueueItem = viewModel::moveQueueItem,
+                                    onRemoveFromQueue = viewModel::removeFromQueue,
+                                    onCreatePlaylist = viewModel::createPlaylist,
+                                    onAddTrackToPlaylist = viewModel::addTrackToPlaylist,
+                                    onRemoveTrackFromPlaylist = viewModel::removeTrackFromPlaylist,
+                                    onDeletePlaylist = viewModel::deletePlaylist
+                                )
+                            }
 
-                    composable<EqualizerRoute> {
-                        EqualizerScreen(
-                            eqEnabled = settings.eqEnabled,
-                            limiterEnabled = settings.limiterEnabled,
-                            activePresetName = settings.activePresetName,
-                            preampDb = settings.preampDb,
-                            bandsDb = settings.bandsDb,
-                            customPresets = settings.customPresets,
-                            isDspAttached = isDspAttached,
-                            onToggleEq = viewModel::toggleEqEnabled,
-                            onToggleLimiter = viewModel::toggleLimiterEnabled,
-                            onPreampChange = viewModel::updatePreampGain,
-                            onBandChange = viewModel::updateEqBand,
-                            onSelectPreset = viewModel::applyEqPreset,
-                            onResetFlat = viewModel::resetEqFlat,
-                            onSaveCustomPreset = viewModel::saveCustomEqPreset,
-                            onDeleteCustomPreset = viewModel::deleteCustomEqPreset
-                        )
-                    }
+                            composable<EqualizerRoute> {
+                                EqualizerScreen(
+                                    eqEnabled = settings.eqEnabled,
+                                    limiterEnabled = settings.limiterEnabled,
+                                    activePresetName = settings.activePresetName,
+                                    preampDb = settings.preampDb,
+                                    bandsDb = settings.bandsDb,
+                                    customPresets = settings.customPresets,
+                                    isDspAttached = isDspAttached,
+                                    onToggleEq = viewModel::toggleEqEnabled,
+                                    onToggleLimiter = viewModel::toggleLimiterEnabled,
+                                    onPreampChange = viewModel::updatePreampGain,
+                                    onBandChange = viewModel::updateEqBand,
+                                    onSelectPreset = viewModel::applyEqPreset,
+                                    onResetFlat = viewModel::resetEqFlat,
+                                    onSaveCustomPreset = viewModel::saveCustomEqPreset,
+                                    onDeleteCustomPreset = viewModel::deleteCustomEqPreset
+                                )
+                            }
 
-                    composable<StemMixerRoute> {
-                        StemMixerScreen(
-                            currentTrack = currentTrack,
-                            stemState = stemState,
-                            isStemMixPlaybackActive = isStemMixActive,
-                            isPlaying = isPlaying,
-                            onSeparateTrack = viewModel::separateCurrentTrackStems,
-                            onToggleStemMixPlayback = viewModel::toggleStemMixPlayback,
-                            onTogglePlayPause = viewModel::togglePlayPause,
-                            onToggleMute = viewModel::toggleStemMute,
-                            onToggleSolo = viewModel::toggleStemSolo,
-                            onVolumeChange = viewModel::setStemVolume,
-                            onSaveSingleStem = viewModel::exportSingleStem,
-                            onSaveActiveMix = viewModel::exportActiveMix
-                        )
+                            composable<StemMixerRoute> {
+                                StemMixerScreen(
+                                    currentTrack = currentTrack,
+                                    stemState = stemState,
+                                    isStemMixPlaybackActive = isStemMixActive,
+                                    isPlaying = isPlaying,
+                                    onSeparateTrack = viewModel::separateCurrentTrackStems,
+                                    onToggleStemMixPlayback = viewModel::toggleStemMixPlayback,
+                                    onTogglePlayPause = viewModel::togglePlayPause,
+                                    onToggleMute = viewModel::toggleStemMute,
+                                    onToggleSolo = viewModel::toggleStemSolo,
+                                    onVolumeChange = viewModel::setStemVolume,
+                                    onSaveSingleStem = viewModel::exportSingleStem,
+                                    onSaveActiveMix = viewModel::exportActiveMix
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
-    }
 
-    if (showSleepTimerDialog) {
-        SleepTimerDialog(
-            state = sleepTimer,
-            onSelectMinutes = viewModel::startSleepTimer,
-            onStopAfterCurrent = viewModel::setStopAfterCurrentTrack,
-            onAddFiveMinutes = viewModel::addFiveMinutesToSleepTimer,
-            onCancelTimer = viewModel::cancelSleepTimer,
-            onDismiss = { showSleepTimerDialog = false }
-        )
-    }
+        if (showSleepTimerDialog) {
+            SleepTimerDialog(
+                state = sleepTimer,
+                onSelectMinutes = viewModel::startSleepTimer,
+                onStopAfterCurrent = viewModel::setStopAfterCurrentTrack,
+                onAddFiveMinutes = viewModel::addFiveMinutesToSleepTimer,
+                onCancelTimer = viewModel::cancelSleepTimer,
+                onDismiss = { showSleepTimerDialog = false }
+            )
+        }
 
-    if (showSettingsDialog) {
-        SettingsDialog(
-            currentDemucsUrl = settings.demucsApiUrl,
-            usingDynamicsProcessing = usingDynamicsProcessing,
-            isDspAttached = isDspAttached,
-            onSaveDemucsUrl = viewModel::saveDemucsApiUrl,
-            onRescanLibrary = viewModel::scanLibrary,
-            onDismiss = { showSettingsDialog = false }
-        )
+        if (showThemeDialog) {
+            ThemeDialog(
+                currentPreset = settings.themePreset,
+                hasCustomWallpaper = hasCustomWallpaper,
+                scrimAlpha = settings.wallpaperScrimAlpha,
+                onSelectPreset = viewModel::selectThemePreset,
+                onPickPhotoClick = {
+                    photoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                onScrimChange = viewModel::updateWallpaperScrimAlpha,
+                onDismiss = { showThemeDialog = false }
+            )
+        }
+
+        if (showSettingsDialog) {
+            SettingsDialog(
+                currentDemucsUrl = settings.demucsApiUrl,
+                usingDynamicsProcessing = usingDynamicsProcessing,
+                isDspAttached = isDspAttached,
+                onSaveDemucsUrl = viewModel::saveDemucsApiUrl,
+                onRescanLibrary = viewModel::scanLibrary,
+                onDismiss = { showSettingsDialog = false }
+            )
+        }
     }
 }

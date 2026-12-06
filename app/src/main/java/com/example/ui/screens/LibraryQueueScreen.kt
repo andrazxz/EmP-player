@@ -139,7 +139,7 @@ fun LibraryQueueScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(ObsidianBg)
+            .background(MaterialTheme.colorScheme.background)
     ) {
         // Header + Sub-tabs (Pustaka / Antrean)
         TabRow(

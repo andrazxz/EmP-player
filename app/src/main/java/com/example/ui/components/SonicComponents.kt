@@ -24,7 +24,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -35,6 +38,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,6 +68,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.model.AppThemePreset
 import com.example.model.AudioTrack
 import com.example.model.SleepTimerState
 import com.example.model.VisualizerFrame
@@ -177,6 +183,8 @@ fun VisualizerCanvas(
                 )
             }
         } else {
+            val primaryCol = MaterialTheme.colorScheme.primary
+            val secondaryCol = MaterialTheme.colorScheme.secondary
             Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp)) {
                 val w = size.width
                 val h = size.height
@@ -197,7 +205,7 @@ fun VisualizerCanvas(
                     val slotW = w / bins.size
                     val barW = (slotW * 0.68f).coerceAtLeast(2f)
                     val barBrush = Brush.verticalGradient(
-                        colors = listOf(StudioAmber, ElectricCyan, ElectricCyan.copy(alpha = 0.25f))
+                        colors = listOf(secondaryCol, primaryCol, primaryCol.copy(alpha = 0.22f))
                     )
                     bins.forEachIndexed { idx, value ->
                         val norm = value.coerceIn(0.03f, 1f)
@@ -519,7 +527,7 @@ fun SettingsDialog(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Pindai Ulang Pustaka MediaStore")
+                    Text("Pindai Ulang Pustaka (Filter >= 2 MB)")
                 }
             }
         },
@@ -538,6 +546,109 @@ fun SettingsDialog(
             TextButton(onClick = onDismiss) {
                 Text("Batal")
             }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ThemeDialog(
+    currentPreset: AppThemePreset,
+    hasCustomWallpaper: Boolean,
+    scrimAlpha: Float,
+    onSelectPreset: (AppThemePreset) -> Unit,
+    onPickPhotoClick: () -> Unit,
+    onScrimChange: (Float) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.Palette,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Text("Tema & Foto Latar", style = MaterialTheme.typography.titleLarge)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Pilih palet warna kalem atau gunakan foto Anda sendiri. Kontras layout otomatis disesuaikan agar teks tetap mudah terbaca.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Button(
+                    onClick = onPickPhotoClick,
+                    modifier = Modifier.fillMaxWidth().testTag("pick_theme_photo_button")
+                ) {
+                    Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Pilih Foto dari Galeri")
+                }
+
+                if (hasCustomWallpaper && currentPreset == AppThemePreset.CUSTOM_PHOTO) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Kegelapan Lapisan Baca", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = "${(scrimAlpha * 100).roundToInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Slider(
+                            value = scrimAlpha,
+                            onValueChange = onScrimChange,
+                            valueRange = 0.35f..0.88f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary
+                            )
+                        )
+                    }
+                }
+
+                Text("Palet Tema Kalem", style = MaterialTheme.typography.titleMedium)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    AppThemePreset.entries.forEach { preset ->
+                        if (preset == AppThemePreset.CUSTOM_PHOTO && !hasCustomWallpaper) return@forEach
+                        FilterChip(
+                            selected = preset == currentPreset,
+                            onClick = { onSelectPreset(preset) },
+                            label = { Text(preset.label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.primary
+                            )
+                        )
+                    }
+                }
+
+                if (hasCustomWallpaper) {
+                    OutlinedButton(
+                        onClick = { onSelectPreset(AppThemePreset.SLATE_SAGE) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Kembali ke Tema Slate Polos")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Selesai") }
         }
     )
 }

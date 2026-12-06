@@ -112,3 +112,11 @@ data class PracticeSettings(
     val tempo: Float = 1.0f,       // 0.5x .. 1.5x
     val pitchSemitones: Int = 0    // -6 .. +6
 )
+
+enum class AppThemePreset(val label: String) {
+    SLATE_SAGE("Slate Tenang"),
+    WARM_SAND("Pasir Hangat"),
+    LAVENDER_MIST("Kabut Lavender"),
+    FOREST_DUSK("Senja Hutan"),
+    CUSTOM_PHOTO("Foto Saya")
+}

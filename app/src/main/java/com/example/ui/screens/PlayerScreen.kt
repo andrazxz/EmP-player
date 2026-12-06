@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Loop
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -101,6 +102,7 @@ fun PlayerScreen(
     onRequestPermissions: () -> Unit,
     onToggleVisualizer: (Boolean) -> Unit,
     onOpenSleepTimer: () -> Unit,
+    onOpenTheme: () -> Unit,
     onOpenSettings: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -125,26 +127,23 @@ fun PlayerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(ObsidianSurfaceVariant.copy(alpha = 0.28f), ObsidianBg)
-                )
-            )
+            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Top Console Bar: DSP Badge, Visualizer Battery Toggle, Sleep Timer, Settings
+        // Top Console Bar: DSP Badge, Visualizer Battery Toggle, Sleep Timer, Theme, Settings
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
                 Text(
-                    text = "EMP • Editor Musik Player",
+                    text = "EMP",
                     style = MaterialTheme.typography.titleLarge,
-                    color = ElectricCyan
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -159,7 +158,9 @@ fun PlayerScreen(
                     Text(
                         text = if (isLimiterEnabled) "DOLBY • LIMITER ON" else "DOLBY READY",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -241,6 +242,19 @@ fun PlayerScreen(
                             )
                         }
                     }
+                }
+
+                IconButton(
+                    onClick = onOpenTheme,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("theme_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Palette,
+                        contentDescription = "Ubah Tema & Foto",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                 }
 
                 IconButton(

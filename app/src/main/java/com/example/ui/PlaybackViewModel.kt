@@ -22,6 +22,7 @@ import com.example.dsp.ExportResult
 import com.example.dsp.StemSeparatorEngine
 import com.example.dsp.StemSyncPlayer
 import com.example.dsp.WavAudioExporter
+import com.example.model.AppThemePreset
 import com.example.model.AudioTrack
 import com.example.model.CustomPlaylist
 import com.example.model.EqPreset
@@ -34,6 +35,7 @@ import com.example.model.StemProcessingState
 import com.example.model.StemType
 import com.example.model.VisualizerFrame
 import com.example.service.SonicRadarPlaybackService
+import com.example.ui.theme.ThemeColorExtractor
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.Job
@@ -681,6 +683,38 @@ class PlaybackViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             prefsRepo.setDemucsApiUrl(url)
             _uiMessages.tryEmit("Pengaturan URL API Demucs disimpan.")
+        }
+    }
+
+    // --- Theme & Custom Photo Wallpaper ---
+    fun selectThemePreset(preset: AppThemePreset) {
+        viewModelScope.launch {
+            prefsRepo.setThemePreset(preset)
+        }
+    }
+
+    fun applyCustomPhotoTheme(photoUri: Uri) {
+        viewModelScope.launch {
+            _uiMessages.tryEmit("Menyesuaikan palet tema dengan foto...")
+            val extracted = ThemeColorExtractor.saveAndExtractFromUri(appContext, photoUri)
+            if (extracted != null) {
+                prefsRepo.saveCustomPhotoTheme(
+                    wallpaperPath = extracted.wallpaperPath,
+                    primaryArgb = extracted.primaryArgb,
+                    secondaryArgb = extracted.secondaryArgb,
+                    scrimAlpha = extracted.recommendedScrimAlpha,
+                    surfaceAlpha = extracted.recommendedSurfaceAlpha
+                )
+                _uiMessages.tryEmit("Tema foto diterapkan dengan kontras adaptif.")
+            } else {
+                _uiMessages.tryEmit("Gagal membaca file foto yang dipilih.")
+            }
+        }
+    }
+
+    fun updateWallpaperScrimAlpha(alpha: Float) {
+        viewModelScope.launch {
+            prefsRepo.setWallpaperScrimAlpha(alpha)
         }
     }
 

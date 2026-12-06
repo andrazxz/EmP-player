@@ -52,12 +52,16 @@ class MediaLibraryRepository(private val context: Context) {
         val tracks = mutableListOf<AudioTrack>()
         val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
 
+        val minSizeBytes = 2L * 1024L * 1024L // 2 MB minimum to exclude ringtones, SFX, voice notes
+        val selection = "${MediaStore.Audio.Media.SIZE} >= ? AND ${MediaStore.Audio.Media.DURATION} >= ?"
+        val selectionArgs = arrayOf(minSizeBytes.toString(), "15000")
+
         runCatching {
             context.contentResolver.query(
                 collectionUri,
                 projectionList.toTypedArray(),
-                "${MediaStore.Audio.Media.DURATION} > 1000",
-                null,
+                selection,
+                selectionArgs,
                 sortOrder
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
@@ -78,6 +82,19 @@ class MediaLibraryRepository(private val context: Context) {
                     val path = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
                     val mime = cursor.getString(mimeCol) ?: ""
                     val ext = path.substringAfterLast('.', "").lowercase()
+                    val sizeBytes = cursor.getLong(sizeCol).coerceAtLeast(0L)
+                    val durationMs = cursor.getLong(durationCol).coerceAtLeast(0L)
+
+                    if (sizeBytes < minSizeBytes) continue
+                    val lowerPath = path.lowercase()
+                    if (lowerPath.contains("/whatsapp/media/whatsapp audio") ||
+                        lowerPath.contains("/whatsapp/media/whatsapp voice notes") ||
+                        lowerPath.contains("/ringtones/") ||
+                        lowerPath.contains("/notifications/") ||
+                        lowerPath.contains("/alarms/")
+                    ) {
+                        continue
+                    }
 
                     val isSupportedFormat = ext in SUPPORTED_EXTENSIONS ||
                         mime.contains("flac", true) ||
@@ -94,8 +111,6 @@ class MediaLibraryRepository(private val context: Context) {
                     val contentUri = ContentUris.withAppendedId(collectionUri, id).toString()
                     val albumId = cursor.getLong(albumIdCol)
                     val albumArtUri = ContentUris.withAppendedId(ALBUM_ART_URI, albumId).toString()
-                    val durationMs = cursor.getLong(durationCol).coerceAtLeast(0L)
-                    val sizeBytes = cursor.getLong(sizeCol).coerceAtLeast(0L)
 
                     val rawBitrate = if (bitrateCol >= 0) cursor.getInt(bitrateCol) else 0
                     val estimatedBitrateKbps = when {

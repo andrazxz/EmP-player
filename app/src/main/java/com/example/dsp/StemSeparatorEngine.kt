@@ -52,10 +52,12 @@ class StemSeparatorEngine(private val context: Context) {
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
+    private val stftSeparator = StftStemSeparator()
+
     fun getCacheDirForTrack(track: AudioTrack): File {
         val root = File(context.cacheDir, "stems")
         if (!root.exists()) root.mkdirs()
-        return File(root, "track_${track.id}_${track.durationMs}")
+        return File(root, "track_${track.id}_${track.durationMs}_stft2")
     }
 
     fun hasCachedStems(track: AudioTrack): Boolean {
@@ -124,31 +126,30 @@ class StemSeparatorEngine(private val context: Context) {
         val totalFrames = decoded.samples.size / 2
         val sampleRate = decoded.sampleRateHz
 
-        onProgress(0.35f, "Memproses matriks Mid/Side & 7 filter Biquad IIR...")
+        onProgress(0.32f, "Memproses pemisahan spektral STFT HPSS & Mid/Side (bebas noise)...")
 
-        val stemFiles = coroutineScope {
-            val jobs = StemType.entries.mapIndexed { index, stem ->
-                async(Dispatchers.Default) {
-                    val outFile = File(cacheDir, "stem_${stem.fileSlug}.wav")
-                    renderStemWav(
-                        stem = stem,
-                        stereoInterleaved = decoded.samples,
-                        totalFrames = totalFrames,
-                        sampleRate = sampleRate,
-                        outputFile = outFile
-                    )
-                    val progress = 0.40f + ((index + 1).toFloat() / StemType.entries.size) * 0.55f
-                    onProgress(progress, "Merender WAV: ${stem.title}")
-                    StemChannelState(
-                        stemType = stem,
-                        volume = 1.0f,
-                        isMuted = false,
-                        isSolo = false,
-                        cachedWavPath = outFile.absolutePath
-                    )
-                }
-            }
-            jobs.awaitAll()
+        val outputFiles = StemType.entries.associateWith { stem ->
+            File(cacheDir, "stem_${stem.fileSlug}.wav")
+        }
+
+        stftSeparator.separateStereoPcmToWavs(
+            stereoInterleaved = decoded.samples,
+            totalFrames = totalFrames,
+            sampleRate = sampleRate,
+            outputFiles = outputFiles
+        ) { frac ->
+            val p = 0.35f + frac * 0.62f
+            onProgress(p, "Merender 7 stem WAV bersih (${(frac * 100).toInt()}%)...")
+        }
+
+        val stemFiles = StemType.entries.map { stem ->
+            StemChannelState(
+                stemType = stem,
+                volume = 1.0f,
+                isMuted = false,
+                isSolo = false,
+                cachedWavPath = outputFiles.getValue(stem).absolutePath
+            )
         }
 
         onProgress(1.0f, "7 Stem WAV siap di cache lokal!")

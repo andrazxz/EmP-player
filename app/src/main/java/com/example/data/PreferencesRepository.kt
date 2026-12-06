@@ -6,9 +6,11 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.dsp.DspEngine
+import com.example.model.AppThemePreset
 import com.example.model.CustomPlaylist
 import com.example.model.EqPreset
 import kotlinx.coroutines.flow.Flow
@@ -29,7 +31,13 @@ data class SonicRadarSettings(
     val customPresets: List<EqPreset> = emptyList(),
     val visualizerEnabled: Boolean = true,
     val demucsApiUrl: String = "",
-    val customPlaylists: List<CustomPlaylist> = emptyList()
+    val customPlaylists: List<CustomPlaylist> = emptyList(),
+    val themePreset: AppThemePreset = AppThemePreset.SLATE_SAGE,
+    val customWallpaperPath: String = "",
+    val wallpaperScrimAlpha: Float = 0.62f,
+    val photoPrimaryArgb: Long = 0xFF88C0B4L,
+    val photoSecondaryArgb: Long = 0xFFD4B483L,
+    val photoSurfaceAlpha: Float = 0.78f
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -46,6 +54,12 @@ class PreferencesRepository(private val context: Context) {
         val VISUALIZER_ENABLED = booleanPreferencesKey("visualizer_enabled")
         val DEMUCS_API_URL = stringPreferencesKey("demucs_api_url")
         val PLAYLISTS_JSON = stringPreferencesKey("custom_playlists_json")
+        val THEME_PRESET = stringPreferencesKey("theme_preset")
+        val WALLPAPER_PATH = stringPreferencesKey("custom_wallpaper_path")
+        val WALLPAPER_SCRIM = floatPreferencesKey("wallpaper_scrim_alpha")
+        val PHOTO_PRIMARY = longPreferencesKey("photo_primary_argb")
+        val PHOTO_SECONDARY = longPreferencesKey("photo_secondary_argb")
+        val PHOTO_SURFACE_ALPHA = floatPreferencesKey("photo_surface_alpha")
     }
 
     val settingsFlow: Flow<SonicRadarSettings> = context.sonicRadarDataStore.data.map { prefs ->
@@ -61,6 +75,10 @@ class PreferencesRepository(private val context: Context) {
             runCatching { json.decodeFromString<List<CustomPlaylist>>(raw) }.getOrNull()
         } ?: emptyList()
 
+        val themePreset = prefs[Keys.THEME_PRESET]?.let { raw ->
+            runCatching { AppThemePreset.valueOf(raw) }.getOrNull()
+        } ?: AppThemePreset.SLATE_SAGE
+
         SonicRadarSettings(
             eqEnabled = prefs[Keys.EQ_ENABLED] ?: true,
             limiterEnabled = prefs[Keys.LIMITER_ENABLED] ?: true,
@@ -70,7 +88,13 @@ class PreferencesRepository(private val context: Context) {
             customPresets = customPresets,
             visualizerEnabled = prefs[Keys.VISUALIZER_ENABLED] ?: true,
             demucsApiUrl = prefs[Keys.DEMUCS_API_URL] ?: "",
-            customPlaylists = playlists
+            customPlaylists = playlists,
+            themePreset = themePreset,
+            customWallpaperPath = prefs[Keys.WALLPAPER_PATH] ?: "",
+            wallpaperScrimAlpha = prefs[Keys.WALLPAPER_SCRIM] ?: 0.62f,
+            photoPrimaryArgb = prefs[Keys.PHOTO_PRIMARY] ?: 0xFF88C0B4L,
+            photoSecondaryArgb = prefs[Keys.PHOTO_SECONDARY] ?: 0xFFD4B483L,
+            photoSurfaceAlpha = prefs[Keys.PHOTO_SURFACE_ALPHA] ?: 0.78f
         )
     }
 
@@ -129,6 +153,35 @@ class PreferencesRepository(private val context: Context) {
     suspend fun saveCustomPlaylists(playlists: List<CustomPlaylist>) {
         context.sonicRadarDataStore.edit { prefs ->
             prefs[Keys.PLAYLISTS_JSON] = json.encodeToString(playlists)
+        }
+    }
+
+    suspend fun setThemePreset(preset: AppThemePreset) {
+        context.sonicRadarDataStore.edit { prefs ->
+            prefs[Keys.THEME_PRESET] = preset.name
+        }
+    }
+
+    suspend fun saveCustomPhotoTheme(
+        wallpaperPath: String,
+        primaryArgb: Long,
+        secondaryArgb: Long,
+        scrimAlpha: Float,
+        surfaceAlpha: Float
+    ) {
+        context.sonicRadarDataStore.edit { prefs ->
+            prefs[Keys.THEME_PRESET] = AppThemePreset.CUSTOM_PHOTO.name
+            prefs[Keys.WALLPAPER_PATH] = wallpaperPath
+            prefs[Keys.PHOTO_PRIMARY] = primaryArgb
+            prefs[Keys.PHOTO_SECONDARY] = secondaryArgb
+            prefs[Keys.WALLPAPER_SCRIM] = scrimAlpha
+            prefs[Keys.PHOTO_SURFACE_ALPHA] = surfaceAlpha
+        }
+    }
+
+    suspend fun setWallpaperScrimAlpha(alpha: Float) {
+        context.sonicRadarDataStore.edit { prefs ->
+            prefs[Keys.WALLPAPER_SCRIM] = alpha.coerceIn(0.35f, 0.88f)
         }
     }
 }
